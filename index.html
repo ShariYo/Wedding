@@ -203,6 +203,12 @@
   .outro .leaf { transform-origin:0 100%; --t:6.4s; --d:-2.2s; }
   @media (prefers-reduced-motion: reduce) { .leaf { animation:none; } }
 
+  /* Muzikos jungiklis – plaukiojantis apskritimas apatiniame dešiniajame kampe */
+  .music { position:fixed; right:16px; bottom:16px; z-index:40; width:48px; height:48px; display:grid; place-items:center; padding:0; border:1px solid #B9BFA8; border-radius:50%; background:rgba(248,244,234,.92); color:#3B4733; box-shadow:0 4px 14px rgba(30,40,25,.25); cursor:pointer; animation:rise .8s ease-out both; }
+  .music svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; }
+  .music .off { display:none; }
+  .music.paused .on { display:none; }
+  .music.paused .off { display:block; }
   @media (max-width:480px) { main { padding:0; } #content { box-shadow:none; } }
   @media (max-width:370px) { .hero{padding-top:160px} .names{font-size:46px} .datebox{padding:6px 26px} .wash li svg{margin-right:20px} .wash li div{padding-left:20px} }
 </style>
@@ -247,7 +253,7 @@
     </defs></svg>
 
     <div class="env-stage" id="envelope">
-      <video class="env-video" id="env-video" src="kling_20261118_VIDEO_The_golden_337_0.mp4#t=0.001" muted playsinline preload="auto" aria-hidden="true"></video>
+      <video class="env-video" id="env-video" src="kling_20261118_VIDEO_The_golden_337_0.mp4#t=0.001" playsinline preload="auto" aria-hidden="true"></video>
       <div class="env" aria-hidden="true">
       <div class="env-inside"><svg><rect width="100%" height="100%" fill="url(#env-liner)"/></svg></div>
       <div class="flap flap-t" aria-hidden="true">
@@ -425,6 +431,13 @@
   </div>
 </main>
 
+<!-- Fono muzika: įkelkite muzika.mp3 šalia index.html. Kol failo nėra, jungiklis nerodomas -->
+<audio id="music" src="muzika.mp3" loop preload="auto"></audio>
+<button type="button" class="music" id="music-btn" aria-label="Išjungti muziką" hidden>
+  <svg class="on" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>
+  <svg class="off" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/><path d="M3 3l18 18"/></svg>
+</button>
+
 <script>
   // ĮKLIJUOKITE čia savo Google Apps Script "Web app" adresą (baigiasi /exec)
   const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyllbLhgi9GVgFwWCv30HOeZ2PKvw-iQoBvRfeUTRToOCxrY3SFmag60b79JOPyEts2rA/exec';
@@ -483,9 +496,50 @@
   }
   document.querySelectorAll('.torn').forEach(el => tear(el, 14));
 
+  // Fono muzika. Naršyklės leidžia groti tik po paspaudimo, todėl paspaudus vokelį
+  // muzika „atrakinama“ (play + pause), o pradeda groti tik atsivėrus kvietimui
+  const music = $('music'), musicBtn = $('music-btn');
+  let musicOk = false, musicOn = true;
+  music.addEventListener('canplay', () => { musicOk = true; }, { once: true });
+  function unlockMusic() {
+    music.volume = 0;
+    const p = music.play();
+    if (p) p.then(() => music.pause()).catch(() => {});
+  }
+  function fadeMusic(to, ms) {
+    clearInterval(fadeMusic.t);
+    const from = music.volume, start = Date.now();
+    fadeMusic.t = setInterval(() => {
+      const k = Math.min(1, (Date.now() - start) / ms);
+      music.volume = from + (to - from) * k;
+      if (k === 1) { clearInterval(fadeMusic.t); if (!to) music.pause(); }
+    }, 50);
+  }
+  function startMusic() {
+    if (!musicOk) return;
+    musicBtn.hidden = false;
+    music.volume = 0;
+    music.play().then(() => fadeMusic(.6, 2500)).catch(() => setMusicBtn(false));
+  }
+  function setMusicBtn(on) {
+    musicOn = on;
+    musicBtn.classList.toggle('paused', !on);
+    musicBtn.setAttribute('aria-label', on ? 'Išjungti muziką' : 'Įjungti muziką');
+  }
+  musicBtn.addEventListener('click', () => {
+    if (musicOn) { fadeMusic(0, 400); setMusicBtn(false); }
+    else { music.play().then(() => fadeMusic(.6, 800)).catch(() => {}); setMusicBtn(true); }
+  });
+  // Išėjus iš naršyklės lango muzika sustoja, grįžus – vėl groja
+  document.addEventListener('visibilitychange', () => {
+    if (!musicOn || musicBtn.hidden) return;
+    if (document.hidden) music.pause(); else music.play().catch(() => {});
+  });
+
   function showContent() {
     $('content').hidden = false;
     window.scrollTo(0, 0);
+    startMusic();
   }
   function closeEnvelope() {
     $('envelope-screen').hidden = true;
@@ -512,12 +566,15 @@
   function openEnvelope() {
     const screen = $('envelope-screen');
     if (screen.classList.contains('opening')) return;
+    unlockMusic();
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) { showContent(); return closeEnvelope(); }
     screen.classList.add('opening');
     if (screen.classList.contains('has-video')) {
       video.addEventListener('timeupdate', () => { if (video.duration - video.currentTime < 1.2) finish(); });
       video.addEventListener('ended', finish);
-      video.play().catch(finish);
+      video.muted = false;
+      // Jei naršyklė neleidžia groti su garsu – groja be garso, kad vokas vis tiek atsivertų
+      video.play().catch(() => { video.muted = true; video.play().catch(finish); });
       return;
     }
     setTimeout(() => screen.classList.add('glowing'), 1700);
