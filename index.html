@@ -253,7 +253,7 @@
     </defs></svg>
 
     <div class="env-stage" id="envelope">
-      <video class="env-video" id="env-video" src="kling_20261118_VIDEO_The_golden_337_0.mp4#t=0.001" playsinline preload="auto" aria-hidden="true"></video>
+      <video class="env-video" id="env-video" src="tinkamas_vokas.mp4#t=0.001" muted autoplay playsinline preload="auto" aria-hidden="true"></video>
       <div class="env" aria-hidden="true">
       <div class="env-inside"><svg><rect width="100%" height="100%" fill="url(#env-liner)"/></svg></div>
       <div class="flap flap-t" aria-hidden="true">
@@ -343,6 +343,8 @@
 
     <section class="wash torn" aria-label="Dienos planas">
       <ol>
+        <li><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M13 22l3.5-8h15l3.5 8M11 32H8v-8a2 2 0 0 1 2-2h28a2 2 0 0 1 2 2v8h-3M19 32h10"/><circle cx="15" cy="32" r="4"/><circle cx="33" cy="32" r="4"/></svg>
+          <div><p class="t">15:00</p><p class="w">Atvykimas ir įsikūrimas</p></div></li>
         <li><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="19" cy="29" r="10"/><circle cx="29" cy="29" r="10"/><path d="M19 18.5l-3.5-4 3.5-4.5 3.5 4.5z"/></svg>
           <div><p class="t">16:00</p><p class="w">Ceremonija</p></div></li>
         <li><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="25" r="11"/><circle cx="24" cy="25" r="7"/><path d="M6 11v7a2.5 2.5 0 0 0 5 0v-7M8.5 11v27M42 11c-3.5 2-3.5 11 0 13v14"/></svg>
@@ -442,14 +444,6 @@
   // ĮKLIJUOKITE čia savo Google Apps Script "Web app" adresą (baigiasi /exec)
   const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyllbLhgi9GVgFwWCv30HOeZ2PKvw-iQoBvRfeUTRToOCxrY3SFmag60b79JOPyEts2rA/exec';
 
-  // Rūtos šakelė (piešiama abiejose vietose)
-  const sprig = '<path d="M120 118 C100 92 70 70 18 58"/><path d="M120 118 C140 92 170 70 222 58"/>' +
-    [[96,94,-55],[88,100,15],[72,78,-60],[62,84,20],[46,64,-65],[36,70,10],
-     [144,94,55],[152,100,-15],[168,78,60],[178,84,-20],[194,64,65],[204,70,-10]]
-    .map(([x,y,r]) => `<ellipse cx="${x}" cy="${y}" rx="10" ry="4.5" transform="rotate(${r} ${x} ${y})"/>`).join('') +
-    '<circle cx="120" cy="118" r="4" fill="currentColor" stroke="none"/>';
-  document.querySelectorAll('svg.sprig').forEach(s => { s.style.color = s.getAttribute('stroke'); s.innerHTML = sprig; });
-
   const $ = id => document.getElementById(id);
   const leaf = (x, y, deg, s) => `<path d="M0 0 C4 -5 12 -5.5 17 0 C12 5.5 4 5 0 0Z" transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${deg.toFixed(1)}) scale(${s.toFixed(2)})"/>`;
 
@@ -497,14 +491,14 @@
   document.querySelectorAll('.torn').forEach(el => tear(el, 14));
 
   // Fono muzika. Naršyklės leidžia groti tik po paspaudimo, todėl paspaudus vokelį
-  // muzika „atrakinama“ (play + pause), o pradeda groti tik atsivėrus kvietimui
+  // muzika „atrakinama“ (be garso play + pause), o pradeda groti tik atsivėrus kvietimui.
+  // Be garso – nes iPhone groja tik vieną garsą vienu metu ir kitaip sustabdytų voko video.
   const music = $('music'), musicBtn = $('music-btn');
-  let musicOk = false, musicOn = true;
-  music.addEventListener('canplay', () => { musicOk = true; }, { once: true });
+  let musicStarted = false, musicOn = true;
   function unlockMusic() {
-    music.volume = 0;
+    music.muted = true;
     const p = music.play();
-    if (p) p.then(() => music.pause()).catch(() => {});
+    if (p) p.then(() => { if (!musicStarted) music.pause(); }).catch(() => {});
   }
   function fadeMusic(to, ms) {
     clearInterval(fadeMusic.t);
@@ -515,12 +509,16 @@
       if (k === 1) { clearInterval(fadeMusic.t); if (!to) music.pause(); }
     }, 50);
   }
+  // iPhone nekeičia garsumo (volume), todėl ten muzika tiesiog pradeda groti be pagarsėjimo
   function startMusic() {
-    if (!musicOk) return;
-    musicBtn.hidden = false;
+    if (music.error) return;
+    musicStarted = true;
     music.volume = 0;
+    music.muted = false;
     music.play().then(() => fadeMusic(.6, 2500)).catch(() => setMusicBtn(false));
+    musicBtn.hidden = false;
   }
+  music.addEventListener('error', () => { musicBtn.hidden = true; });
   function setMusicBtn(on) {
     musicOn = on;
     musicBtn.classList.toggle('paused', !on);
@@ -546,9 +544,16 @@
     document.body.classList.remove('locked');
   }
 
+  // Telefonai (ypač iPhone) video iš anksto nekrauna, todėl jis paleidžiamas be garso
+  // (tai leidžiama visur) ir iškart sustabdomas ties pirmu kadru – tada vokas paruoštas
   const video = $('env-video');
-  const useVideo = () => $('envelope-screen').classList.add('has-video');
+  const opened = () => $('envelope-screen').classList.contains('opening');
+  const useVideo = () => { if (!opened()) $('envelope-screen').classList.add('has-video'); };
   if (video.readyState >= 2) useVideo(); else video.addEventListener('loadeddata', useVideo);
+  video.addEventListener('playing', function hold() {
+    video.removeEventListener('playing', hold);
+    if (!opened()) { video.pause(); video.currentTime = 0; useVideo(); }
+  });
 
   // Pabaiga: ekranas nušvinta → kvietimas
   let finished = false;
@@ -572,6 +577,7 @@
     if (screen.classList.contains('has-video')) {
       video.addEventListener('timeupdate', () => { if (video.duration - video.currentTime < 1.2) finish(); });
       video.addEventListener('ended', finish);
+      video.currentTime = 0;
       video.muted = false;
       // Jei naršyklė neleidžia groti su garsu – groja be garso, kad vokas vis tiek atsivertų
       video.play().catch(() => { video.muted = true; video.play().catch(finish); });
