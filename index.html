@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Eglė ir Vykintas – vestuvių kvietimas</title>
+<link rel="preload" href="vokas_pirmas_kadras.jpg" as="image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Jost:wght@400;500&family=Pinyon+Script&display=swap" rel="stylesheet">
 <style>
@@ -24,8 +25,8 @@
   .env-stage { position:relative; width:100%; max-width:560px; height:100%; cursor:pointer; animation:env-in 1s ease-out both; }
   @keyframes env-in { from{opacity:0;transform:scale(1.04)} to{opacity:1;transform:none} }
   .env { position:absolute; inset:0; perspective:1400px; transform-origin:50% 0; transition:transform 1.6s cubic-bezier(.65,0,.35,1) .35s; }
-  /* Jei šalia index.html yra voko video – rodomas video vietoj nupiešto voko */
-  .env-video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; z-index:1; display:none; background:#0D1C16; }
+  /* Rodomas voko video (kol kraunasi – jo pirmas kadras); nupieštas vokas – tik jei video neįsikrauna */
+  .env-video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; z-index:1; display:none; background:#0D1C16 url(vokas_pirmas_kadras.jpg) center/cover; }
   .has-video .env-video { display:block; }
   .has-video .env { display:none; }
   .has-video .env-label.top { top:4.5%; }
@@ -217,7 +218,7 @@
 <main>
 
   <!-- Vokas -->
-  <div id="envelope-screen">
+  <div id="envelope-screen" class="has-video">
     <!-- Voko popierius, auksinės šakelės ir antspaudas (lapeliai sugeneruojami skripte) -->
     <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
       <linearGradient id="env-green" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2A4C3E"/><stop offset=".55" stop-color="#21403A" stop-opacity="1"/><stop offset="1" stop-color="#1A352B"/></linearGradient>
@@ -253,7 +254,7 @@
     </defs></svg>
 
     <div class="env-stage" id="envelope">
-      <video class="env-video" id="env-video" src="tinkamas_vokas.mp4#t=0.001" muted autoplay playsinline preload="auto" aria-hidden="true"></video>
+      <video class="env-video" id="env-video" src="tinkamas_vokas.mp4#t=0.001" poster="vokas_pirmas_kadras.jpg" muted autoplay playsinline preload="auto" aria-hidden="true"></video>
       <div class="env" aria-hidden="true">
       <div class="env-inside"><svg><rect width="100%" height="100%" fill="url(#env-liner)"/></svg></div>
       <div class="flap flap-t" aria-hidden="true">
@@ -544,15 +545,15 @@
     document.body.classList.remove('locked');
   }
 
-  // Telefonai (ypač iPhone) video iš anksto nekrauna, todėl jis paleidžiamas be garso
-  // (tai leidžiama visur) ir iškart sustabdomas ties pirmu kadru – tada vokas paruoštas
+  // Telefonai (ypač iPhone) video iš anksto nekrauna, todėl kol jis kraunasi, rodomas jo pirmas
+  // kadras (paveikslėlis). Video paleidžiamas be garso ir iškart sustabdomas ties pirmu kadru.
+  // Nupieštas vokas rodomas tik tada, jei video nepavyksta įkelti.
   const video = $('env-video');
   const opened = () => $('envelope-screen').classList.contains('opening');
-  const useVideo = () => { if (!opened()) $('envelope-screen').classList.add('has-video'); };
-  if (video.readyState >= 2) useVideo(); else video.addEventListener('loadeddata', useVideo);
+  video.addEventListener('error', () => { if (!opened()) $('envelope-screen').classList.remove('has-video'); });
   video.addEventListener('playing', function hold() {
     video.removeEventListener('playing', hold);
-    if (!opened()) { video.pause(); video.currentTime = 0; useVideo(); }
+    if (!opened()) { video.pause(); video.currentTime = 0; }
   });
 
   // Pabaiga: ekranas nušvinta → kvietimas
